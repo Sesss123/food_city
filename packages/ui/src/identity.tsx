@@ -120,6 +120,12 @@ function Gate({
     return <Navigate to="/access-denied" replace />;
   return <>{children}</>;
 }
+function SharedLogin() {
+  useEffect(() => {
+    window.location.replace("/login");
+  }, []);
+  return <p role="status">Opening sign-in…</p>;
+}
 function Login() {
   const { api, reload, user } = useAuth();
   const nav = useNavigate();
@@ -1153,6 +1159,7 @@ export function AuthShell({
   children,
   wide = false,
   basename = "/",
+  sharedDashboards = false,
 }: {
   apiUrl: string;
   title: string;
@@ -1160,6 +1167,7 @@ export function AuthShell({
   children: ReactNode;
   wide?: boolean;
   basename?: string;
+  sharedDashboards?: boolean;
 }) {
   const api = useMemo(() => new IdentityApi(apiUrl), [apiUrl]);
   const [user, setUser] = useState<IdentityView | null>(null),
@@ -1202,7 +1210,7 @@ export function AuthShell({
   }, [user]);
   return (
     <AuthContext.Provider value={{ api, user, reload }}>
-      <BrowserRouter basename={basename}>
+      <BrowserRouter basename={sharedDashboards ? basename.replace(/\/$/, "") || "/" : basename}>
         <div className="min-h-screen bg-slate-50 text-slate-900">
           <header className="border-b bg-white px-8 py-5">
             <span className="text-xs font-bold uppercase tracking-widest text-emerald-700">
@@ -1219,6 +1227,13 @@ export function AuthShell({
               <Link to="/status">System status</Link>
               {user && (
                 <>
+                  {sharedDashboards && (
+                    <>
+                      <a href="/" aria-current={basename === "/" ? "page" : undefined}>POS</a>
+                      <a href="/admin/" aria-current={basename === "/admin/" ? "page" : undefined}>Admin</a>
+                      <a href="/warehouse/" aria-current={basename === "/warehouse/" ? "page" : undefined}>Warehouse</a>
+                    </>
+                  )}
                   <Link to="/sessions">Sessions</Link>
                   <Link to="/devices">Devices</Link>
                   <Link to="/step-up">Step-up</Link>
@@ -1262,7 +1277,7 @@ export function AuthShell({
               <p role="status">Checking session…</p>
             ) : (
               <Routes>
-                <Route path="/login" element={<Login />} />
+                <Route path="/login" element={sharedDashboards && basename !== "/" ? <SharedLogin /> : <Login />} />
                 <Route path="/forgot-password" element={<Forgot />} />
                 <Route path="/reset-password" element={<Reset />} />
                 <Route path="/pair-device" element={<Pair />} />

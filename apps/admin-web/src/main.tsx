@@ -13,6 +13,7 @@ createRoot(root).render(
         (import.meta.env.DEV ? "http://localhost:3100" : window.location.origin)
       }
       basename={import.meta.env.BASE_URL}
+      sharedDashboards={import.meta.env.VITE_SHARED_DASHBOARDS === "true"}
       wide
     >
       <EnterpriseAdmin />

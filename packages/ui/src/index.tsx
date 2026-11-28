@@ -123,12 +123,14 @@ export function RetailApp({
   children,
   wide = false,
   basename = "/",
+  sharedDashboards = false,
 }: {
   title: string;
   apiUrl: string;
   children?: ReactNode;
   wide?: boolean;
   basename?: string;
+  sharedDashboards?: boolean;
 }) {
   return (
     <ErrorBoundary>
@@ -139,6 +141,7 @@ export function RetailApp({
           status={<ServiceStatus apiUrl={apiUrl} />}
           wide={wide}
           basename={basename}
+          sharedDashboards={sharedDashboards}
         >
           {children ?? (
             <section className="rounded-xl border bg-white p-8">
