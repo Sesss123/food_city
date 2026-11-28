@@ -4,4 +4,3 @@
 
 [build.environment]
   NODE_VERSION = "24"
-  VITE_MFA_ENABLED = "true"
