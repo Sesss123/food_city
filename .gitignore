@@ -1,0 +1,14 @@
+node_modules/
+apps/api/src/generated/
+dist/
+.turbo/
+.netlify-site/
+.env
+.env.*
+!.env.example
+coverage/
+playwright-report/
+test-results/
+.hardware-journal/
+
+/tmp/pdfs/

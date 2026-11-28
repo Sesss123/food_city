@@ -1,0 +1,2 @@
+import {readFileSync,writeFileSync} from 'node:fs';
+const p='database/migrations/202610300006_finance_commerce/migration.sql';let s=readFileSync(p,'utf8');s=s.replace('ref text;kind text;BEGIN','ref text;contra_role text;BEGIN').replace(' kind=CASE WHEN NEW.kind',' contra_role=CASE WHEN NEW.kind').replaceAll("jsonb_build_object('role',kind,","jsonb_build_object('role',contra_role,");writeFileSync(p,s);

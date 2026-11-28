@@ -1,0 +1,30 @@
+import pino from "pino";
+export const logger = pino({
+  level: process.env.LOG_LEVEL ?? "info",
+  redact: {
+    paths: [
+      "req.headers.authorization",
+      "req.headers.cookie",
+      'req.headers["x-csrf-token"]',
+      'res.headers["set-cookie"]',
+      "req.body",
+      "secret",
+      "credential",
+      "csrfToken",
+      "recoveryCodes",
+      "IDENTITY_CSRF_KEY",
+      "IDENTITY_CSRF_KEYRING",
+      "IDENTITY_MFA_KEY",
+      "IDENTITY_MFA_KEYRING",
+      "IDENTITY_AUDIT_KEY",
+      "IDENTITY_AUDIT_KEYRING",
+      "OFFLINE_SIGNING_PRIVATE_KEY",
+      "SMTP_PASSWORD",
+      "password",
+      "token",
+      "DATABASE_URL",
+      "REDIS_URL",
+    ],
+    remove: true,
+  },
+});

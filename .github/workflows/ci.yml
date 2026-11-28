@@ -1,0 +1,88 @@
+name: Foundation checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: retail
+          POSTGRES_PASSWORD: ci-ephemeral-only
+          POSTGRES_DB: retail_ci
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U retail" --health-interval 5s --health-retries 20
+      redis:
+        image: redis:8-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://retail:ci-ephemeral-only@localhost:5432/retail_ci
+      REDIS_URL: redis://localhost:6379
+      IDENTITY_CSRF_KEY: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      IDENTITY_MFA_KEY: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+      IDENTITY_AUDIT_KEY: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+      SECURITY_TEST_DATABASE_URL: postgresql://retail:ci-ephemeral-only@localhost:5432/security_test
+      POS_TEST_DATABASE_URL: postgresql://retail:ci-ephemeral-only@localhost:5432/pos_test
+      INVENTORY_TEST_DATABASE_URL: postgresql://retail:ci-ephemeral-only@localhost:5432/inventory_test
+      PROCUREMENT_TEST_DATABASE_URL: postgresql://retail:ci-ephemeral-only@localhost:5432/procurement_test_inventory_test
+      FINANCE_TEST_DATABASE_URL: postgresql://retail:ci-ephemeral-only@localhost:5432/finance_test_inventory_test
+      SECURITY_TEST_REDIS_URL: redis://localhost:6379/1
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:generate
+      - run: pnpm db:validate
+      - name: Create isolated disposable databases
+        run: |
+          for database in security_test pos_test inventory_test procurement_test_inventory_test finance_test_inventory_test; do
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE $database"
+          done
+      - run: pnpm db:migrate
+      - run: DATABASE_URL="$SECURITY_TEST_DATABASE_URL" pnpm db:migrate
+      - run: node tests/integration/database.mjs
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - name: Validate staging secret and TLS preflight
+        run: pnpm test:staging:preflight
+      - name: Validate staging Compose model without starting services
+        run: pnpm test:staging:compose
+      - run: pnpm build
+      - run: pnpm openapi
+      - run: pnpm test:security:integration
+      - run: pnpm test:pos:native
+      - run: pnpm test:finance:native
+      - run: pnpm test:procurement:native
+      - run: pnpm test:inventory:native
+      - run: pnpm test:inventory:cutover
+      - run: pnpm test:inventory:privileges
+      - run: pnpm test:hardware
+      - name: Verify API against real dependencies
+        run: |
+          node apps/api/dist/main.js > /tmp/retail-api.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://localhost:3000/api/v1/health/ready; then break; fi
+            sleep 1
+          done
+          node tests/integration/acceptance.mjs
+      - run: pnpm audit --prod --audit-level high
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      - name: Authenticated staff and branch-role revoke acceptance
+        run: pnpm test:staff-terminal:authenticated
+      - name: Authenticated procurement, warehouse and finance acceptance
+        run: pnpm test:erp:authenticated
+      - name: Branch sync client certificate mTLS lifecycle acceptance
+        run: pnpm test:sync:client-certificates
+        timeout-minutes: 15
+      - name: Offline crash, conflict recovery and financial acceptance
+        run: pnpm test:offline:e2e

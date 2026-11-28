@@ -1,0 +1,19 @@
+packages:
+  - apps/*
+  - packages/*
+overrides:
+  lodash: 4.18.1
+allowBuilds:
+  argon2: true
+  "@nestjs/core": true
+  "@prisma/engines": true
+  prisma: true
+  esbuild: true
+  "@scarf/scarf": false
+  "msgpackr-extract": false
+  "protobufjs": false
+  "workerd": false
+confirmModulesPurge: false
+minimumReleaseAgeExclude:
+  - nodemailer@10.3.0
+verifyDepsBeforeRun: false

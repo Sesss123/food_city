@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: retailnex-demo-api
+    runtime: node
+    plan: free
+    buildCommand: pnpm install --frozen-lockfile --prod=false && pnpm db:generate && pnpm --filter @retail/api... build
+    startCommand: pnpm --filter @retail/api start
+    healthCheckPath: /api/v1/health/ready
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: "0.0.0.0"
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: PUBLIC_APP_URL
+        sync: false
+      - key: IDENTITY_CSRF_KEY
+        sync: false
+      - key: IDENTITY_MFA_KEY
+        sync: false
+      - key: IDENTITY_AUDIT_KEY
+        sync: false

@@ -1,0 +1,7 @@
+[build]
+  command = "node scripts/build-netlify.mjs"
+  publish = ".netlify-site"
+
+[build.environment]
+  NODE_VERSION = "24"
+  VITE_MFA_ENABLED = "true"

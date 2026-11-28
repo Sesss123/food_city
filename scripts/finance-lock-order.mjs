@@ -1,0 +1,2 @@
+import {readFileSync,writeFileSync} from 'node:fs';
+const p='database/migrations/202610300006_finance_commerce/migration.sql';let s=readFileSync(p,'utf8');const start=s.indexOf(" IF TG_TABLE_NAME='movements' AND NEW.kind='transfer_receive' THEN"),end=s.indexOf(' IF NOT EXISTS(SELECT 1 FROM finance.profiles WHERE branch_id=b',start);if(start<0||end<0)throw Error('Deferred lock section missing');s=s.slice(0,start)+s.slice(end);writeFileSync(p,s);

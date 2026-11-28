@@ -1,0 +1,146 @@
+generator client {
+ provider = "prisma-client"
+ output = "../apps/api/src/generated/prisma"
+ moduleFormat = "esm"
+}
+datasource db {
+ provider = "postgresql"
+}
+model Organization {
+ id String @id @default(uuid()) @db.Uuid
+ code String @unique @db.VarChar(32)
+ name String @db.VarChar(200)
+ currency String @default("LKR") @db.Char(3)
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ updatedAt DateTime @updatedAt @db.Timestamptz(3)
+ branches Branch[]
+ users User[]
+ roles Role[]
+ sessions Session[]
+ outbox OutboxEvent[]
+ inbox InboxEvent[]
+ audits AuditEvent[]
+}
+model Branch {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @db.Uuid
+ code String @db.VarChar(32)
+ name String @db.VarChar(200)
+ timezone String @default("Asia/Colombo") @db.VarChar(64)
+ active Boolean @default(true)
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ updatedAt DateTime @updatedAt @db.Timestamptz(3)
+ organization Organization @relation(fields:[organizationId],references:[id],onDelete:Restrict)
+ terminals Terminal[]
+ @@unique([organizationId,code])
+ @@unique([id,organizationId])
+}
+model Terminal {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @db.Uuid
+ branchId String @db.Uuid
+ code String @db.VarChar(32)
+ active Boolean @default(true)
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ updatedAt DateTime @updatedAt @db.Timestamptz(3)
+ branch Branch @relation(fields:[branchId,organizationId],references:[id,organizationId],onDelete:Restrict)
+ @@unique([branchId,code])
+ @@unique([id,organizationId])
+ @@unique([id,organizationId,branchId])
+ @@index([organizationId])
+}
+model User {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @db.Uuid
+ email String @db.VarChar(254)
+ displayName String @db.VarChar(200)
+ active Boolean @default(true)
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ updatedAt DateTime @updatedAt @db.Timestamptz(3)
+ organization Organization @relation(fields:[organizationId],references:[id],onDelete:Restrict)
+ audits AuditEvent[]
+ roles UserRole[]
+ sessions Session[]
+ @@unique([organizationId,email])
+ @@unique([id,organizationId])
+}
+model Role {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @db.Uuid
+ code String @db.VarChar(64)
+ organization Organization @relation(fields:[organizationId],references:[id],onDelete:Restrict)
+ users UserRole[]
+ permissions RolePermission[]
+ @@unique([organizationId,code])
+ @@unique([id,organizationId])
+}
+model Permission {
+ id String @id @default(uuid()) @db.Uuid
+ code String @unique @db.VarChar(128)
+ roles RolePermission[]
+}
+model UserRole {
+ organizationId String @db.Uuid
+ userId String @db.Uuid
+ roleId String @db.Uuid
+ user User @relation(fields:[userId,organizationId],references:[id,organizationId],onDelete:Restrict)
+ role Role @relation(fields:[roleId,organizationId],references:[id,organizationId],onDelete:Restrict)
+ @@id([userId,roleId])
+ @@index([roleId,organizationId])
+}
+model RolePermission {
+ roleId String @db.Uuid
+ permissionId String @db.Uuid
+ role Role @relation(fields:[roleId],references:[id],onDelete:Restrict)
+ permission Permission @relation(fields:[permissionId],references:[id],onDelete:Restrict)
+ @@id([roleId,permissionId])
+ @@index([permissionId])
+}
+model Session {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @db.Uuid
+ userId String @db.Uuid
+ tokenHash String @unique @db.Char(64)
+ expiresAt DateTime @db.Timestamptz(3)
+ revokedAt DateTime? @db.Timestamptz(3)
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ organization Organization @relation(fields:[organizationId],references:[id],onDelete:Restrict)
+ user User @relation(fields:[userId,organizationId],references:[id,organizationId],onDelete:Restrict)
+ @@index([userId,organizationId])
+ @@index([expiresAt])
+}
+model OutboxEvent {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @db.Uuid
+ type String @db.VarChar(128)
+ version Int @default(1)
+ payload Json
+ occurredAt DateTime @default(now()) @db.Timestamptz(3)
+ publishedAt DateTime? @db.Timestamptz(3)
+ attempts Int @default(0)
+ organization Organization @relation(fields:[organizationId],references:[id],onDelete:Restrict)
+ @@index([publishedAt,occurredAt])
+ @@index([organizationId,occurredAt])
+}
+model InboxEvent {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @db.Uuid
+ eventId String @db.Uuid
+ consumer String @db.VarChar(128)
+ processedAt DateTime @default(now()) @db.Timestamptz(3)
+ organization Organization @relation(fields:[organizationId],references:[id],onDelete:Restrict)
+ @@unique([organizationId,eventId,consumer])
+}
+model AuditEvent {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @db.Uuid
+ actorId String @db.Uuid
+ actor User @relation(fields:[actorId,organizationId],references:[id,organizationId],onDelete:Restrict)
+ action String @db.VarChar(128)
+ entityId String @db.VarChar(128)
+ correlationId String @db.VarChar(64)
+ occurredAt DateTime @default(now()) @db.Timestamptz(3)
+ organization Organization @relation(fields:[organizationId],references:[id],onDelete:Restrict)
+ @@index([organizationId,occurredAt])
+ @@index([actorId])
+}

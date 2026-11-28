@@ -1,0 +1,6 @@
+import {readFileSync as read,writeFileSync as write} from 'node:fs';
+const edit=(p,f)=>write(p,f(read(p,'utf8')));
+edit('apps/api/src/commerce/management.ts',s=>s.replace('            const [customer] = await tx.query<{ points: string }>(', '            await this.rules.lock(tx,p.organizationId,data.customerId);\n            const [customer] = await tx.query<{ points: string }>(').replace('retention_until=excluded.retention_until','retention_until=GREATEST(commerce.members.retention_until,excluded.retention_until)'));
+edit('apps/api/src/pos/checkout.service.ts',s=>s.replace('  readonly commerce = new CommerceRules();\n','').replace('    @Inject(InventoryLedger) readonly inventory: InventoryLedger,','    @Inject(InventoryLedger) readonly inventory: InventoryLedger,\n    @Inject(CommerceRules) readonly commerce:CommerceRules=new CommerceRules(),'));
+edit('apps/api/src/pos/controller.ts',s=>"import {CommerceRules} from '../commerce/rules.js';\n"+s.replace('  providers: [\n    PosAccess,','  providers: [\n    CommerceRules,\n    PosAccess,'));
+edit('apps/pos-web/src/checkout.tsx',s=>s.replace('[terminal, heldId, lines, coupon, customer, pending, quote]','[terminal, heldId, lines, coupon, redeemPoints, customer, pending, quote]'));

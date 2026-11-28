@@ -1,0 +1,139 @@
+name: retailnex-staging
+
+# Staging uses externally managed PostgreSQL/Redis and immutable OCI images.
+# This file never starts local copies of the databases or substitutes secrets.
+services:
+  api:
+    image: ${STAGING_API_IMAGE:?Use an immutable @sha256 image reference}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      MFA_ENABLED: "true"
+      ENABLE_PAYMENTS: "false"
+      ENABLE_HARDWARE: "false"
+      PUBLIC_APP_URL: https://${STAGING_ADMIN_HOST:?Required}
+      CORS_ORIGINS: https://${STAGING_ADMIN_HOST},https://${STAGING_POS_HOST},https://${STAGING_WAREHOUSE_HOST}
+      DATABASE_URL_FILE: /run/secrets/database_url
+      REDIS_URL_FILE: /run/secrets/redis_url
+      IDENTITY_CSRF_KEY_FILE: /run/secrets/identity_csrf_key
+      IDENTITY_CSRF_ACTIVE_KEY_ID: ${STAGING_IDENTITY_CSRF_ACTIVE_KEY_ID:?Set active CSRF key ID}
+      IDENTITY_CSRF_KEYRING_FILE: /run/secrets/identity_csrf_keyring
+      IDENTITY_MFA_KEY_FILE: /run/secrets/identity_mfa_key
+      IDENTITY_MFA_ACTIVE_KEY_ID: ${STAGING_IDENTITY_MFA_ACTIVE_KEY_ID:?Set active MFA key ID}
+      IDENTITY_MFA_KEYRING_FILE: /run/secrets/identity_mfa_keyring
+      IDENTITY_AUDIT_KEY_FILE: /run/secrets/identity_audit_key
+      IDENTITY_AUDIT_ACTIVE_KEY_ID: ${STAGING_IDENTITY_AUDIT_ACTIVE_KEY_ID:?Set active audit key ID}
+      IDENTITY_AUDIT_KEYRING_FILE: /run/secrets/identity_audit_keyring
+      OFFLINE_SIGNING_PRIVATE_KEY_FILE: /run/secrets/offline_signing_private_key
+      OFFLINE_SIGNING_PUBLIC_KEY_FILE: /run/secrets/offline_signing_public_key
+      OFFLINE_SIGNING_KEY_ID: ${STAGING_OFFLINE_SIGNING_KEY_ID:?Set a versioned signing key ID}
+      BRANCH_SYNC_MTLS_PORT: "3443"
+      BRANCH_SYNC_MTLS_KEY_FILE: /run/secrets/branch_sync_mtls_key
+      BRANCH_SYNC_MTLS_CERT_FILE: /run/secrets/branch_sync_mtls_cert
+      BRANCH_SYNC_CLIENT_CA_FILE: /run/secrets/branch_sync_client_ca
+    expose: ["3000"]
+    ports:
+      - "${STAGING_SYNC_BIND_ADDRESS:?Bind mTLS only to the private staging interface}:3443:3443"
+    secrets:
+      - database_url
+      - database_ca_certificate
+      - redis_url
+      - identity_csrf_key
+      - identity_csrf_keyring
+      - identity_mfa_key
+      - identity_mfa_keyring
+      - identity_audit_key
+      - identity_audit_keyring
+      - offline_signing_private_key
+      - offline_signing_public_key
+      - branch_sync_mtls_key
+      - branch_sync_mtls_cert
+      - branch_sync_client_ca
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v1/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks: [application]
+
+  admin:
+    image: ${STAGING_ADMIN_IMAGE:?Use an immutable @sha256 image reference}
+    restart: unless-stopped
+    expose: ["8080"]
+    networks: [application]
+
+  pos:
+    image: ${STAGING_POS_IMAGE:?Use an immutable @sha256 image reference}
+    restart: unless-stopped
+    expose: ["8080"]
+    networks: [application]
+
+  warehouse:
+    image: ${STAGING_WAREHOUSE_IMAGE:?Use an immutable @sha256 image reference}
+    restart: unless-stopped
+    expose: ["8080"]
+    networks: [application]
+
+  ingress:
+    image: ${STAGING_INGRESS_IMAGE:?Use an immutable @sha256 image reference}
+    restart: unless-stopped
+    ports:
+      - "${STAGING_BIND_ADDRESS:?Bind only to the approved staging interface}:80:80"
+      - "${STAGING_BIND_ADDRESS}:443:443"
+    environment:
+      STAGING_ADMIN_HOST: ${STAGING_ADMIN_HOST:?Required}
+      STAGING_POS_HOST: ${STAGING_POS_HOST:?Required}
+      STAGING_WAREHOUSE_HOST: ${STAGING_WAREHOUSE_HOST:?Required}
+    volumes:
+      - ./nginx-staging.conf.template:/etc/nginx/templates/default.conf.template:ro
+    secrets: [staging_tls_certificate, staging_tls_private_key]
+    depends_on:
+      api:
+        condition: service_healthy
+      admin:
+        condition: service_started
+      pos:
+        condition: service_started
+      warehouse:
+        condition: service_started
+    networks: [application]
+
+networks:
+  application:
+    driver: bridge
+
+secrets:
+  database_url:
+    file: ${STAGING_DATABASE_URL_FILE:?Supply a secret-manager mounted file}
+  database_ca_certificate:
+    file: ${STAGING_DATABASE_CA_FILE:?Supply the PostgreSQL TLS CA certificate file}
+  redis_url:
+    file: ${STAGING_REDIS_URL_FILE:?Supply a secret-manager mounted file}
+  identity_csrf_key:
+    file: ${STAGING_IDENTITY_CSRF_KEY_FILE:?Supply a secret-manager mounted file}
+  identity_csrf_keyring:
+    file: ${STAGING_IDENTITY_CSRF_KEYRING_FILE:?Supply retained and active CSRF keys as JSON}
+  identity_mfa_key:
+    file: ${STAGING_IDENTITY_MFA_KEY_FILE:?Supply a secret-manager mounted file}
+  identity_mfa_keyring:
+    file: ${STAGING_IDENTITY_MFA_KEYRING_FILE:?Supply retained and active MFA keys as JSON}
+  identity_audit_key:
+    file: ${STAGING_IDENTITY_AUDIT_KEY_FILE:?Supply a secret-manager mounted file}
+  identity_audit_keyring:
+    file: ${STAGING_IDENTITY_AUDIT_KEYRING_FILE:?Supply retained and active audit keys as JSON}
+  offline_signing_private_key:
+    file: ${STAGING_OFFLINE_SIGNING_PRIVATE_KEY_FILE:?Supply a secret-manager mounted file}
+  offline_signing_public_key:
+    file: ${STAGING_OFFLINE_SIGNING_PUBLIC_KEY_FILE:?Supply a secret-manager mounted file}
+  branch_sync_mtls_key:
+    file: ${STAGING_BRANCH_SYNC_MTLS_KEY_FILE:?Supply a secret-manager mounted file}
+  branch_sync_mtls_cert:
+    file: ${STAGING_BRANCH_SYNC_MTLS_CERT_FILE:?Supply a secret-manager mounted file}
+  branch_sync_client_ca:
+    file: ${STAGING_BRANCH_SYNC_CLIENT_CA_FILE:?Supply a secret-manager mounted file}
+  staging_tls_certificate:
+    file: ${STAGING_TLS_CERTIFICATE_FILE:?Supply a secret-manager mounted file}
+  staging_tls_private_key:
+    file: ${STAGING_TLS_PRIVATE_KEY_FILE:?Supply a secret-manager mounted file}
