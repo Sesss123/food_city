@@ -110,7 +110,7 @@ function Field({
     </label>
   );
 }
-export function Checkout() {
+export function Checkout({ sharedDashboards = false }: { sharedDashboards?: boolean } = {}) {
   const [backendState, setBackendState] = useState<
     "checking" | "ready" | "unavailable"
   >("checking");
@@ -644,6 +644,7 @@ export function Checkout() {
         </a>
       </header>
       <div className="pos-topbar">
+        {sharedDashboards && <a className="font-semibold text-emerald-800 underline" href="/">Dashboards</a>}
         <div className="terminal-picker">
           <label htmlFor="terminal-choice">TERMINAL</label>
           <select

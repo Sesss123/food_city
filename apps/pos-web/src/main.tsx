@@ -6,6 +6,7 @@ import "./checkout.css";
 import { Checkout } from "./checkout.js";
 const root = document.getElementById("root");
 if (!root) throw new Error("Root element missing");
+const sharedDashboards = import.meta.env.VITE_SHARED_DASHBOARDS === "true";
 createRoot(root).render(
   <StrictMode>
     <RetailApp
@@ -15,9 +16,9 @@ createRoot(root).render(
         (import.meta.env.DEV ? "http://localhost:3100" : window.location.origin)
       }
       basename={import.meta.env.BASE_URL}
-      sharedDashboards={import.meta.env.VITE_SHARED_DASHBOARDS === "true"}
+      sharedDashboards={sharedDashboards}
     >
-      <Checkout />
+      <Checkout sharedDashboards={sharedDashboards} />
     </RetailApp>
   </StrictMode>,
 );
