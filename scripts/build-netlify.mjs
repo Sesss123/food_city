@@ -15,7 +15,7 @@ if (api?.protocol !== "https:" || api.origin !== rawOrigin) {
 const filter = `@retail/${app}...`;
 const buildEnvironment = {
   ...process.env,
-  VITE_MFA_ENABLED: process.env.VITE_MFA_ENABLED ?? "true",
+  VITE_MFA_ENABLED: process.env.VITE_MFA_ENABLED ?? "false",
 };
 const result = process.platform === "win32"
   ? spawnSync(`pnpm --filter ${filter} build`, { shell: true, stdio: "inherit", env: buildEnvironment })

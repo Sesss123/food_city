@@ -8,7 +8,7 @@ const keyring = z.preprocess((value) => {
 }, z.record(z.string(), secret).optional());
 const schema = z
   .object({
-    MFA_ENABLED: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
+    MFA_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
     ENABLE_PASSWORD_RESET_EMAIL: z.enum(["true", "false"]).default("false"),
     IDENTITY_QUEUE_PREFIX: z
       .string()
