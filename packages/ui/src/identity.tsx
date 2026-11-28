@@ -126,6 +126,27 @@ function SharedLogin() {
   }, []);
   return <p role="status">Opening sign-in…</p>;
 }
+const dashboardLinks = [
+  { href: "/pos", label: "POS", description: "Open a till, ring up items, and take payments." },
+  { href: "/admin/", label: "Admin", description: "Manage products, prices, staff, and branches." },
+  { href: "/warehouse/", label: "Warehouse", description: "Check stock, receive goods, and manage transfers." },
+];
+
+function DashboardHome() {
+  return (
+    <section className="mx-auto max-w-5xl">
+      <h2 className="mb-2 text-2xl font-semibold">Choose a dashboard</h2>
+      <div className="mt-6 grid gap-4 sm:grid-cols-3">
+        {dashboardLinks.map(({ href, label, description }) => (
+          <a key={href} href={href} className="rounded-xl border border-slate-200 bg-white p-5 hover:border-emerald-700 focus-visible:outline-emerald-700">
+            <span className="block font-semibold text-emerald-800">{label}</span>
+            <span className="mt-2 block text-sm text-slate-600">{description}</span>
+          </a>
+        ))}
+      </div>
+    </section>
+  );
+}
 function Login() {
   const { api, reload, user } = useAuth();
   const nav = useNavigate();
@@ -1169,6 +1190,7 @@ export function AuthShell({
   basename?: string;
   sharedDashboards?: boolean;
 }) {
+  const sharedHome = sharedDashboards && basename === "/";
   const api = useMemo(() => new IdentityApi(apiUrl), [apiUrl]);
   const [user, setUser] = useState<IdentityView | null>(null),
     [loading, setLoading] = useState(true),
@@ -1223,31 +1245,29 @@ export function AuthShell({
               aria-label="Main navigation"
               className="mb-8 flex flex-wrap gap-4"
             >
-              <Link to="/">Overview</Link>
+              {sharedDashboards ? <a href="/">Dashboards</a> : <Link to="/">Overview</Link>}
               <Link to="/status">System status</Link>
               {user && (
                 <>
                   {sharedDashboards && (
                     <>
-                      <a href="/" aria-current={basename === "/" ? "page" : undefined}>POS</a>
-                      <a href="/admin/" aria-current={basename === "/admin/" ? "page" : undefined}>Admin</a>
-                      <a href="/warehouse/" aria-current={basename === "/warehouse/" ? "page" : undefined}>Warehouse</a>
+                      {dashboardLinks.map(({ href, label }) => <a key={href} href={href}>{label}</a>)}
                     </>
                   )}
                   <Link to="/sessions">Sessions</Link>
                   <Link to="/devices">Devices</Link>
                   <Link to="/step-up">Step-up</Link>
                   <Link to="/approvals">Approvals</Link>
-                  {user.permissions.includes("staff.read") && (
+                  {(!sharedDashboards || basename === "/admin/") && user.permissions.includes("staff.read") && (
                     <Link to="/users">Users</Link>
                   )}
-                  {user.globalPermissions.includes("security.roles.read") && (
+                  {(!sharedDashboards || basename === "/admin/") && user.globalPermissions.includes("security.roles.read") && (
                     <Link to="/roles">Roles</Link>
                   )}
-                  {user.permissions.includes("security.audit.read") && (
+                  {(!sharedDashboards || basename === "/admin/") && user.permissions.includes("security.audit.read") && (
                     <Link to="/audit">Audit</Link>
                   )}
-                  {user.permissions.includes("settings.manage") && (
+                  {(!sharedDashboards || basename === "/admin/") && user.permissions.includes("settings.manage") && (
                     <Link to="/setup">Setup</Link>
                   )}
                   <button
@@ -1299,7 +1319,8 @@ export function AuthShell({
                     </section>
                   }
                 />
-                <Route path="/" element={<Gate>{children}</Gate>} />
+                <Route path="/" element={<Gate>{sharedHome ? <DashboardHome /> : children}</Gate>} />
+                {sharedHome && <Route path="/pos" element={<Gate>{children}</Gate>} />}
                 <Route
                   path="/sessions"
                   element={
