@@ -9,11 +9,14 @@ type DemoRole = "admin" | "supervisor" | "cashier" | "warehouse";
 type Credentials = { organization: string; users: Record<DemoRole, { email: string; password: string; secret?: string }> };
 
 const allowedDatabase = /(?:\/|=)retail_demo(?:\?|$)/.test(process.env.DATABASE_URL ?? "");
-if (process.env.DEMO_MODE !== "true" || process.env.NODE_ENV !== "development" || !allowedDatabase)
+const hostedDemo = process.argv.includes("--existing-hosted-demo");
+if (!hostedDemo && (process.env.DEMO_MODE !== "true" || process.env.NODE_ENV !== "development" || !allowedDatabase))
   throw new Error("Demo provisioning is restricted to NODE_ENV=development, DEMO_MODE=true and the isolated retail_demo database");
+if (hostedDemo && (process.env.DEMO_MODE !== "true" || process.env.BOOTSTRAP_ORG_CODE !== "RETAIL-DEMO" || process.env.BOOTSTRAP_OWNER_EMAIL !== "demo-admin@retailnex.local"))
+  throw new Error("Hosted demo fixtures require the explicit RETAIL-DEMO organization and demo owner");
 const credentialPath = process.env.DEMO_CREDENTIALS_FILE;
-if (!credentialPath) throw new Error("Missing DEMO_CREDENTIALS_FILE");
-if (!existsSync(credentialPath)) {
+if (!hostedDemo && !credentialPath) throw new Error("Missing DEMO_CREDENTIALS_FILE");
+if (!hostedDemo && credentialPath && !existsSync(credentialPath)) {
   const makeUser = (email: string) => ({ email, password: `Demo-${randomBytes(24).toString("base64url")}` });
   const first = {
     organization: "RETAIL-DEMO",
@@ -27,17 +30,17 @@ if (!existsSync(credentialPath)) {
   writeFileSync(credentialPath, JSON.stringify(first, null, 2) + "\n", { mode: 0o600, flag: "wx" });
   try { chmodSync(credentialPath, 0o600); } catch { /* Windows inherits the user's LocalAppData ACL. */ }
 }
-const credentials = JSON.parse(readFileSync(credentialPath, "utf8")) as Credentials;
+const credentials = !hostedDemo && credentialPath ? JSON.parse(readFileSync(credentialPath, "utf8")) as Credentials : undefined;
 let removedDemoTotpSecrets = false;
-for (const user of Object.values(credentials.users)) {
+for (const user of Object.values(credentials?.users ?? {})) {
   if (user.secret) {
     delete user.secret;
     removedDemoTotpSecrets = true;
   }
 }
-if (removedDemoTotpSecrets)
+if (removedDemoTotpSecrets && credentialPath)
   writeFileSync(credentialPath, JSON.stringify(credentials, null, 2) + "\n", { mode: 0o600 });
-const orgId = "de000000-0000-4000-8000-000000000001";
+let orgId = "de000000-0000-4000-8000-000000000001";
 const branchA = "de000000-0000-4000-8000-000000000011";
 const branchB = "de000000-0000-4000-8000-000000000012";
 const userIds: Record<DemoRole, string> = {
@@ -60,10 +63,25 @@ const db = new IdentityStore();
 const passwords = new Passwords();
 try {
   await db.transaction("client-demo-seed", async (tx) => {
-    const [existingOrg] = await tx.query<{ id: string }>('SELECT id FROM public."Organization" WHERE id=$1 OR code=$2', [orgId, credentials.organization]);
-    if (existingOrg && existingOrg.id !== orgId) throw new Error("Demo organization code is already used by another record in this isolated database");
-    await tx.query('INSERT INTO public."Organization"(id,code,name,currency,"updatedAt") VALUES($1,$2,$3,\'LKR\',now()) ON CONFLICT(id) DO UPDATE SET name=excluded.name,"updatedAt"=now()', [orgId, credentials.organization, "RETAILNEX Client Demo"]);
-    await seedIdentity(tx, orgId);
+    if (credentials) {
+      const [existingOrg] = await tx.query<{ id: string }>('SELECT id FROM public."Organization" WHERE id=$1 OR code=$2', [orgId, credentials.organization]);
+      if (existingOrg && existingOrg.id !== orgId) throw new Error("Demo organization code is already used by another record in this isolated database");
+      await tx.query('INSERT INTO public."Organization"(id,code,name,currency,"updatedAt") VALUES($1,$2,$3,\'LKR\',now()) ON CONFLICT(id) DO UPDATE SET name=excluded.name,"updatedAt"=now()', [orgId, credentials.organization, "RETAILNEX Client Demo"]);
+      await seedIdentity(tx, orgId);
+    } else {
+      const [owner] = await tx.query<{ organization_id: string; user_id: string }>(
+        `SELECT o.id AS organization_id, u.id AS user_id
+         FROM public."Organization" o JOIN public."User" u ON u."organizationId"=o.id
+         JOIN identity.user_role_assignments a ON a.user_id=u.id AND a.organization_id=o.id
+         JOIN public."Role" r ON r.id=a.role_id AND r.code='system-owner'
+         WHERE o.code=$1 AND u.email=$2 AND u.active AND a.revoked_at IS NULL`,
+        [process.env.BOOTSTRAP_ORG_CODE, process.env.BOOTSTRAP_OWNER_EMAIL],
+      );
+      if (!owner) throw new Error("Hosted demo owner missing");
+      orgId = owner.organization_id;
+      userIds.admin = owner.user_id;
+      userIds.warehouse = owner.user_id;
+    }
 
     for (const branch of branchDefs) {
       await tx.query('INSERT INTO public."Branch"(id,"organizationId",code,name,timezone,active,"updatedAt") VALUES($1,$2,$3,$4,\'Asia/Colombo\',true,now()) ON CONFLICT(id) DO UPDATE SET name=excluded.name,active=true,"updatedAt"=now()', [branch.id, orgId, branch.code, branch.name]);
@@ -74,8 +92,7 @@ try {
     }
 
     const roleFor: Record<DemoRole, string> = { admin: "system-owner", supervisor: "supervisor", cashier: "cashier", warehouse: "warehouse-manager" };
-    for (const role of Object.keys(credentials.users) as DemoRole[]) {
-      const user = credentials.users[role];
+    for (const [role, user] of Object.entries(credentials?.users ?? {}) as [DemoRole, Credentials["users"][DemoRole]][]) {
       const userId = userIds[role];
       await tx.query("UPDATE identity.user_sessions SET revoked_at=COALESCE(revoked_at,now()) WHERE user_id=$1 AND organization_id=$2", [userId, orgId]);
       await tx.query('INSERT INTO public."User"(id,"organizationId",email,"displayName",active,"updatedAt") VALUES($1,$2,$3,$4,true,now()) ON CONFLICT(id) DO UPDATE SET email=excluded.email,"displayName"=excluded."displayName",active=true,"updatedAt"=now()', [userId, orgId, user.email.toLowerCase(), `Demo ${role[0]!.toUpperCase()}${role.slice(1)}`]);
@@ -129,9 +146,15 @@ try {
       (SELECT count(*)::int FROM procurement.documents WHERE organization_id=$1 AND kind='order' AND state='draft') AS draft_orders`,
     [orgId],
   );
-  if (!assertions || assertions.branches !== 2 || assertions.users !== 4 || assertions.terminals !== 2 || assertions.products !== 3 || assertions.catalog_rows !== 6 || assertions.opening_units !== "120.000" || assertions.negative_stock_rows !== 0 || assertions.suppliers !== 1 || assertions.draft_orders !== 1)
+  const expected = { branches: 2, terminals: 2, products: 3, catalog_rows: 6, suppliers: 1, draft_orders: 1 } as const;
+  if (!assertions || Number(assertions.opening_units) !== 120 || assertions.negative_stock_rows !== 0 ||
+      (!hostedDemo && assertions.users !== 4) ||
+      Object.entries(expected).some(([key, count]) => {
+        const actual = assertions[key as keyof typeof expected];
+        return hostedDemo ? actual < count : actual !== count;
+      }))
     throw new Error(`Demo seed database assertion failed: ${JSON.stringify(assertions)}`);
-  console.log("Demo seed is ready: 1 organization, 2 branches, 4 password-only accounts, 2 terminals, 3 products, branch prices/stock, 1 supplier and 1 draft PO.");
+  console.log("Demo seed is ready: branches, terminals, products, branch prices and stock, a supplier, and a draft purchase order.");
   console.log("DEMO_SEED_ASSERTIONS_PASS", JSON.stringify(assertions));
 } finally {
   await db.onModuleDestroy();
